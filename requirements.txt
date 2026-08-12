@@ -1,0 +1,7 @@
+langchain-scrapeless>=0.1.3
+
+# Example 2 only. langchain>=1.0 provides langchain.agents.create_agent;
+# langgraph is the fallback path for older installs.
+langchain>=1.0
+langgraph>=0.2
+langchain-openai>=0.2
