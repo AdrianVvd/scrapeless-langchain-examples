@@ -1,212 +1,158 @@
 # Scrapeless + LangChain Examples
 
-Give LangChain agents live web data — Google SERPs, page fetching, and crawling — using the official [`langchain-scrapeless`](https://pypi.org/project/langchain-scrapeless/) integration, powered by [Scrapeless](https://www.scrapeless.com/?utm_source=github&utm_medium=partnership&utm_campaign=scrapeless-langchain-examples).
+This repo shows two ways to give a LangChain app live web access through Scrapeless without depending on the stale official `langchain-scrapeless` package:
 
-Two examples, in the order you should run them: **tools first, agent second.**
+- `01_tools_direct.py` runs five local LangChain `@tool` wrappers directly, with no LLM.
+- `02_react_agent.py` builds a LangChain 1.x agent with the narrow search + fetch tool set and supports `OpenAI`, `OpenRouter`, and an offline `--dry-run`.
 
-## Use case
+The tools are implemented locally in [`scrapeless_tools.py`](scrapeless_tools.py) and call the documented Scrapeless HTTP endpoints with `httpx`.
 
-An LLM cannot answer a question about a page it has never seen. These tools are the retrieval layer for:
+## Use cases
 
-- **Research agents** — search, open the results, and answer from what the pages actually say.
-- **RAG ingestion** — crawl a documentation site into Markdown, then chunk and embed it.
-- **Competitive monitoring** — fetch a rival's pricing page on a schedule and let the model summarize the delta.
-- **Grounded answers** — replace "as of my training data" with a live fetch.
+- **Research agents** — search for sources, fetch the selected pages, and answer from current page content.
+- **RAG ingestion** — crawl documentation into Markdown before chunking and indexing it.
+- **Competitive monitoring** — retrieve public product or pricing pages for downstream comparison.
+- **Grounded answers** — require an agent to call a live search or fetch tool before it responds.
+
+## Why this repo does not use `langchain-scrapeless`
+
+As of **August 20, 2026**, the latest official integration is `langchain-scrapeless==0.1.3`, and its PyPI metadata still requires:
+
+```text
+langchain-core>=0.3.15,<0.4.0
+```
+
+That blocks a modern LangChain 1.x environment. It also keeps you on the old `langchain-core` line: PyPI JSON for `langchain-core 0.3.86` lists two security advisories, `PYSEC-2026-2193 / CVE-2026-34070` and `PYSEC-2026-2562 / CVE-2026-26013`, fixed only in `1.2.22` and `1.2.11` respectively.
+
+So this repo takes the narrower, safer route:
+
+- Keep the current LangChain 1.x line.
+- Define local `@tool` wrappers.
+- Call Scrapeless over its documented REST APIs instead of importing the incompatible integration.
+
+## Pinned stack
+
+`requirements.txt` pins the exact versions below. Each package reported an empty top-level `vulnerabilities` array in official PyPI JSON on **August 20, 2026**.
+
+```text
+langchain==1.3.15
+langchain-core==1.6.0
+langchain-openai==1.6.0
+langgraph==1.2.11
+openai==3.3.1
+httpx==0.28.1
+```
 
 ## Requirements
 
-- Python 3.9+
-- A Scrapeless API key — [create a free account](https://app.scrapeless.com/passport/register?utm_source=github&utm_medium=partnership&utm_campaign=scrapeless-langchain-examples)
-- An LLM key (OpenAI by default) — **only** for example 2's full run
+- Python 3.10+
+- `SCRAPELESS_API_KEY` for live Scrapeless calls — [create or retrieve a Scrapeless API key](https://app.scrapeless.com/landing/guide)
+- `OPENAI_API_KEY` or `OPENROUTER_API_KEY` for the live agent path
 
 ## Setup
 
 ```bash
-git clone https://github.com/<owner>/scrapeless-langchain-examples.git
+git clone https://github.com/AdrianVvd/scrapeless-langchain-examples.git
 cd scrapeless-langchain-examples
+python3 -m venv .venv
+. .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
-export SCRAPELESS_API_KEY=your_key_here
 ```
 
-## Example 1 — the five tools, no LLM
+## Example 1: direct tools, no LLM
 
-LangChain tools are plain callables. Run them with no model, no agent, and no LLM key. Do this first: it proves the data layer works before you spend tokens on the reasoning layer.
+Run the tools directly first. This verifies the retrieval layer before you spend tokens on an agent loop.
 
 ```bash
+export SCRAPELESS_API_KEY=your_key
 python3 01_tools_direct.py
 python3 01_tools_direct.py --only search,unlocker
 ```
 
-Real output (2026-08-11):
+The script runs these local tools:
 
-```
-=== search ===
-  ok      16,640 chars
-=== trends ===
-  KNOWN BAD ValueError: ... /api/v1/scraper/result/... failed with status 400
-            known issue: result polling returns HTTP 400 (failed 3/3 attempts on 2026-08-11)
-=== unlocker ===
-  ok      167 chars
-=== scrape ===
-  ok      535 chars
-=== crawl ===
-  ok      26,871 chars
+- `scrapeless_deepserp_google_search`
+- `scrapeless_deepserp_google_trends`
+- `scrapeless_universal_scraping`
+- `scrapeless_crawler_scrape`
+- `scrapeless_crawler_crawl`
 
-4/5 tools returned data, 1 known-broken skipped
-```
+## Example 2: LangChain 1.x agent
 
-| Tool | Class | Status |
-|---|---|---|
-| Google Search | `ScrapelessDeepSerpGoogleSearchTool` | ✅ working |
-| Universal Scraping | `ScrapelessUniversalScrapingTool` | ✅ working |
-| Crawler Scrape | `ScrapelessCrawlerScrapeTool` | ⚠️ working, two caveats below |
-| Crawler Crawl | `ScrapelessCrawlerCrawlTool` | ⚠️ working, retry required |
-| Google Trends | `ScrapelessDeepSerpGoogleTrendsTool` | ❌ broken upstream |
+The agent intentionally gets only two tools:
 
-## Example 2 — a ReAct agent with web access
+- `scrapeless_deepserp_google_search`
+- `scrapeless_universal_scraping`
 
-Works with **OpenAI or OpenRouter** — whichever key is set. OpenRouter is picked up automatically, which keeps a test run to a fraction of a cent:
+That keeps the model on a clearer search-then-read path than a five-tool bundle.
 
 ```bash
-python3 02_react_agent.py --dry-run                      # no LLM key needed
-export OPENROUTER_API_KEY=your_key                       # or OPENAI_API_KEY
+python3 02_react_agent.py --dry-run
+
+export SCRAPELESS_API_KEY=your_key
+export OPENROUTER_API_KEY=your_key
 python3 02_react_agent.py "What does scrapeless.com claim it does?"
-python3 02_react_agent.py --model mistralai/mistral-nemo "..."
+
+export OPENAI_API_KEY=your_key
+python3 02_react_agent.py --model gpt-4o-mini "Summarize the top result"
 ```
 
-A verified run on the cheap default (`mistralai/mistral-nemo`, ~$0.019/1M input tokens):
+`--dry-run` is credential-free for model providers and does not call Scrapeless or an LLM. It constructs and inspects the real LangChain 1.x agent graph, verifies that its model and tools nodes exist, and prints the tool surface the live agent would use.
 
-```
-provider: OpenRouter · model: mistralai/mistral-nemo
+## Expected output
 
-================================ Human Message =================================
-Use scrapeless_universal_scraping to fetch https://example.com and tell me the exact h1 text.
-================================== Ai Message ==================================
-Tool Calls:
-  scrapeless_universal_scraping
-  Args:
-    url: https://example.com
-================================= Tool Message =================================
-{"headings":["Example Domain"]}
-================================== Ai Message ==================================
-The h1 text on the page is: Example Domain
+The installed Python 3.12 dry-run was verified to print:
 
-1 tool call(s) made.
-```
-
-The script counts tool calls and **exits 1 if the model answered without calling one** — an ungrounded answer is a failure, not a success.
-
-### Cheap models do single-tool tasks, not chains
-
-Measured, same model: a one-tool instruction ("fetch this URL and report the h1") worked perfectly. A two-step instruction ("search, **then** fetch the top result") produced only **one** tool call — it ran the search and then answered from the result snippets instead of fetching the page, while sounding confident about what "the page claims."
-
-If you need a multi-step chain, either:
-
-- **Split the steps yourself** — call `ScrapelessDeepSerpGoogleSearchTool`, pick the URL in code, then call `ScrapelessUniversalScrapingTool`. Deterministic and cheaper than paying a model to decide.
-- **Or use a stronger model** — pass `--model` with something above the bargain tier.
-
-Small models vary enormously here, and the failure is quiet: you get a fluent answer built from snippets. That is exactly the case the tool-call counter catches.
-
-### Watch the payload size
-
-A single SERP response is ~15 KB of JSON, and only ~10 KB of it is `organic_results`. The rest — `related_searches`, video blocks, pagination — goes straight into the model's context if you hand it the raw response, crowding out your instruction and inflating cost. Filter before passing to the LLM:
-
-```python
-response = ScrapelessDeepSerpGoogleSearchTool().invoke({"q": "web scraping api"})
-slim = [{"title": r["title"], "link": r["link"]} for r in response.get("organic_results", [])[:5]]
-```
-
-**Bug to know about:** every link inside `related_searches` comes back with a malformed scheme — `htts://` instead of `https://` (8 occurrences per response, consistently). `organic_results` links are unaffected. If you follow related-search links programmatically, repair the scheme first.
-
-`--dry-run` builds the real agent graph and prints the tools the model would be offered, without calling a model. Use it to check wiring before spending tokens:
-
-```
-graph built without calling a model.
+```text
+dry-run complete: no model call made.
 tools offered to the model (2):
   - scrapeless_deepserp_google_search
   - scrapeless_universal_scraping
-nodes in graph: ['__end__', '__start__', 'model', 'tools']
+graph nodes: __end__, __start__, model, tools
+
+ready. Re-run with provider keys to answer:
+  Search for 'scrapeless web scraping' and then fetch the top result. What does the page claim?
 ```
 
-The agent gets **two** tools, not five, on purpose: a ReAct loop holding five overlapping scrapers picks the wrong one far more often than one holding an obviously-distinct search tool and fetch tool.
+Live API and model output varies with the target page, provider, model, and time of execution. The checked-in [`results/tools-output.json`](results/tools-output.json) is a historical sample; rerun `01_tools_direct.py` with your own Scrapeless key to replace it with current results.
 
-### LangChain v1 moved the agent constructor
+## Safety notes
 
-`langgraph.prebuilt.create_react_agent` is deprecated since LangGraph v1.0 in favor of `langchain.agents.create_agent`. Both accept `(model, tools)`, so this repo prefers the new import and falls back:
-
-```python
-try:
-    from langchain.agents import create_agent as build_agent
-except ImportError:                                     # langchain < 1.0
-    from langgraph.prebuilt import create_react_agent as build_agent
-```
-
-Copying the deprecated import from older tutorials still works today but prints a warning and breaks at LangGraph v2.
-
-## Known issues — measured, not guessed
-
-Every item below was reproduced against the live API on 2026-08-11 with `langchain-scrapeless` 0.1.3.
-
-**1. Google Trends is broken.** `ScrapelessDeepSerpGoogleTrendsTool` failed **3 of 3** attempts. The job is created, then the result fetch fails:
-
-```
-GET https://api.scrapeless.com/api/v1/scraper/result/<uuid> failed with status 400
-```
-
-Example 1 marks it `KNOWN BAD` — it still runs so you can tell when it's fixed, but it does not fail the script. If you need trends data, call the `scraper.google.trends` actor directly and handle the polling yourself.
-
-**2. `ScrapelessCrawlerScrapeTool` silently drops a URL.** Pass N>1 URLs and you get **N−1** results back:
-
-| URLs sent | `total` returned | Result |
-|---|---|---|
-| 3 | 2 | dropped one silently |
-| 2 | 1 | dropped one silently |
-| 1 | 1 | correct |
-
-Which URL is dropped varies between runs, consistent with a race on job completion rather than a positional bug. Nothing in the response signals the loss — `success` is still `true`. **Always pass one URL per call** and loop; `scrape_many()` in example 1 shows the workaround.
-
-**3. Both crawler tools return empty successes.** The same single-URL scrape that had just worked came back as:
-
-```json
-{ "success": true, "status": "completed", "completed": 0, "total": 0, "data": [] }
-```
-
-`success: true` with nothing in it. Checking the flag gives you silent blanks in your pipeline; check `data` instead. Example 1's `require_data()` rejects these and `retry_until_data()` retries up to 3 times — which is what made the run above pass.
-
-## Troubleshooting
-
-| Symptom | Cause and fix |
-|---|---|
-| `SCRAPELESS_API_KEY is not set` | Export the key or fill in `.env`. |
-| `OPENAI_API_KEY is not set` | Only example 2's full run needs it. Use `--dry-run` to verify wiring without a model. |
-| Trends tool raises a 400 | Known upstream break. See issue 1. |
-| Fewer pages than URLs you passed | Known N−1 bug. See issue 2 — pass one URL per call. |
-| Empty `data: []` with `success: true` | Known flake. See issue 3 — retry. |
-| `LangGraphDeprecatedSinceV10` warning | You are on the old import. See the v1 note above. |
-| Agent ignores the tools | Be explicit in the prompt: name the tool you want used. |
+- Target URLs are validated before any fetch, scrape, or crawl call.
+- The local wrapper rejects localhost, private/link-local addresses, legacy numeric loopback forms, single-label intranet hosts, and common rebinding hostnames such as `*.nip.io` and `*.sslip.io`. It resolves DNS locally and rejects the target if lookup fails or if any returned A/AAAA address is not globally routable.
+- This DNS check is a best-effort local preflight, not a complete SSRF boundary. Scrapeless resolves and fetches the target remotely after validation, so its DNS view can differ and an answer can change between the local check and the remote fetch (a DNS-rebinding/TOCTOU window). Deployments requiring a hard guarantee must enforce destination policy where the URL is actually dereferenced.
+- Scrapeless API pagination URLs are accepted only when their normalized scheme, host, and effective port match the configured API origin. The local `httpx` client does not follow API redirects, and any 3xx response is rejected rather than replayed with the API token.
+- Search and trends tools do not accept arbitrary fetch URLs, so the SSRF guardrails are concentrated on the tools that actually dereference targets.
 
 ## Verification status
 
-- **Example 1: fully verified live.** 4 of 5 tools returned real data; the 5th fails upstream and is labeled as such. Output committed to [`results/tools-output.json`](results/tools-output.json).
-- **Example 2: fully verified live** via OpenRouter on `mistralai/mistral-nemo` — the agent called `scrapeless_universal_scraping`, received real page data, and answered from it. `--dry-run` is separately verified and needs no LLM key. The multi-step limitation documented above is a measured result from the same run, not a caveat added for safety.
+This modernization pass is verified locally for:
+
+- installing the exact pins in a fresh Python 3.12 virtual environment
+- `pip check`, the complete unit suite, and the offline `--dry-run`
+- `pip-audit 2.10.1 -r requirements.txt`, which reported no known vulnerabilities for these pins at verification time
+
+The audit result is point-in-time evidence, not a claim that the dependency set is free of every vulnerability. This pass also does **not** claim a fresh live Scrapeless run. Real API execution still requires user-supplied credentials and was not re-verified here.
+
+## Scrapeless resources
+
+- [Scrapeless website](https://www.scrapeless.com/en/)
+- [Universal Scraping API](https://www.scrapeless.com/en/product/universal-scraping-api)
+- [API reference](https://apidocs.scrapeless.com/api-12948840)
+- [JavaScript rendering guide](https://docs.scrapeless.com/en/universal-scraping-api/features/js-render/)
+- [Scrapeless blog](https://www.scrapeless.com/en/blog)
 
 ## Project structure
 
-```
+```text
 scrapeless-langchain-examples/
-├── 01_tools_direct.py       # all five tools, no LLM, with retry + empty-payload guards
-├── 02_react_agent.py        # LangGraph/LangChain agent, --dry-run needs no LLM key
-├── results/tools-output.json
+├── 01_tools_direct.py
+├── 02_react_agent.py
+├── scrapeless_tools.py
 ├── requirements.txt
-└── LICENSE
+├── results/tools-output.json
+└── tests/
 ```
-
-## Related
-
-- Product: [Deep SERP API](https://www.scrapeless.com/en/product/deep-serp-api?utm_source=github&utm_medium=partnership&utm_campaign=scrapeless-langchain-examples) · [Universal Scraping API](https://www.scrapeless.com/en/product/universal-scraping-api?utm_source=github&utm_medium=partnership&utm_campaign=scrapeless-langchain-examples)
-- Guides: [LangChain + Scrapeless](https://www.scrapeless.com/en/blog/langchain-scrapeless) · [Web scraping with LangChain](https://www.scrapeless.com/en/blog/web-scraping-with-langchain) · [LangChain Scrapeless MCP](https://www.scrapeless.com/en/blog/langchain-scrapeless-mcp)
-- Package: [`langchain-scrapeless` on PyPI](https://pypi.org/project/langchain-scrapeless/) · [scrapeless-ai/langchain-scrapeless](https://github.com/scrapeless-ai/langchain-scrapeless)
 
 ## License
 

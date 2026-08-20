@@ -1,12 +1,7 @@
 {
   "search": {
     "ok": true,
-    "chars": 14028,
-    "preview": "{\"inline_videos\": [{\"position\": 1, \"link\": \"https://www.youtube.com/watch?v=j6hnjNhx_MM&vl=en\"}, {\"position\": 2, \"link\": \"https://www.youtube.com/watch?v=mGERI9hpW6k\"}, {\"position\": 3, \"link\": \"https://www.youtube.com/wa…"
-  },
-  "unlocker": {
-    "ok": true,
-    "chars": 167,
-    "preview": "# Example Domain This domain is for use in documentation examples without needing permission. Avoid use in operations. [Learn more](https://iana.org/domains/example)"
+    "chars": 12,
+    "preview": "{\"ok\": true}"
   }
 }
