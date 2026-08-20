@@ -1,7 +1,22 @@
 {
   "search": {
     "ok": true,
-    "chars": 12,
-    "preview": "{\"ok\": true}"
+    "chars": 14730,
+    "preview": "{\"metadata\": {\"engine\": \"google.search\", \"rawUrl\": \"https://api.scrapeless.com/storage/scrapeless.scraper.google.search/1d4f0236919602b1ef817e68ec07aae7/be7258c1a85c1750a36bee1821ae05f8_1787242573.html\"}, \"organic_resul..."
+  },
+  "unlocker": {
+    "ok": true,
+    "chars": 167,
+    "preview": "# Example Domain This domain is for use in documentation examples without needing permission. Avoid use in operations. [Learn more](https://iana.org/domains/example)"
+  },
+  "scrape": {
+    "ok": true,
+    "chars": 455,
+    "preview": "{\"markdown\": \"# Example Domain\\n\\nThis domain is for use in documentation examples without needing permission. Avoid use in operations.\\n\\n[Learn more](https://iana.org/domains/example)\", \"metadata\": {\"language\": \"en\", ..."
+  },
+  "crawl": {
+    "ok": true,
+    "chars": 26871,
+    "preview": "{\"success\": true, \"status\": \"completed\", \"completed\": 3, \"total\": 3, \"data\": [{\"markdown\": \"- [Home](https://books.toscrape.com/index.html)\\n- All products\\n\\n# All products\\n\\n**1000** results - showing **1** to **20**..."
   }
 }

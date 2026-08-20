@@ -72,10 +72,37 @@ python3 01_tools_direct.py --only search,unlocker
 The script runs these local tools:
 
 - `scrapeless_deepserp_google_search`
-- `scrapeless_deepserp_google_trends`
+- `scrapeless_deepserp_google_trends` — ⚠️ **currently failing upstream, see below**
 - `scrapeless_universal_scraping`
 - `scrapeless_crawler_scrape`
 - `scrapeless_crawler_crawl`
+
+### Known upstream failure: Google Trends
+
+`scrapeless_deepserp_google_trends` **returns no data at present.** Result polling
+answers `400` with `{"code": 200001, "message": "load failed."}` — an error raised
+by the Scrapeless Trends actor itself, not by this wrapper. Last checked live on
+**2026-08-20**, where it failed while the other four tools returned data in the
+same run:
+
+```
+=== search    ===  ok      15,720 chars
+=== trends    ===  failed  400 {'code': 200001, 'message': 'load failed.'}
+=== unlocker  ===  ok         167 chars
+=== scrape    ===  ok         455 chars
+=== crawl     ===  ok      26,871 chars   (completed 3 / total 3)
+```
+
+`01_tools_direct.py` therefore **exits non-zero (1)** on a full run even though
+4 of 5 tools succeed. That is expected until the actor is fixed. To exercise only
+the working tools:
+
+```bash
+python3 01_tools_direct.py --only search,unlocker,scrape,crawl
+```
+
+The tool is left in place rather than deleted so it starts working again without a
+code change once the actor recovers. Do not build a pipeline on it until then.
 
 ## Example 2: LangChain 1.x agent
 
